@@ -3,11 +3,14 @@
 ## What this repo is
 
 A [Homebrew tap](https://docs.brew.sh/Taps) - a `brew tap l337-org/tap` source, nothing else. It
-holds only `Formula/*.rb` and this repo's own docs; there is no application code, no CI, and (as
-of this file) no build pipeline defined *in this repo*.  Its one workflow,
-`.github/workflows/announce-pull-requests.yaml`, posts each pull request that needs action to
+holds only `Formula/*.rb` and this repo's own docs; there is no application code, no CI on
+pull requests, and no build pipeline defined *in this repo*.  It has two workflows.
+`.github/workflows/announce-pull-requests.yaml` posts each pull request that needs action to
 Slack through the shared announcer in `L337-org/github-workflows`; it builds and tests nothing,
-and `.github/dependabot.yml` keeps its reference up to date. Formulae are consumed with
+and `.github/dependabot.yml` keeps its reference up to date.
+`.github/workflows/channel-install.yaml` installs everything the published tap offers, on Apple
+silicon and Intel, and runs each formula's test.  It is started by hand only while the channel is
+paused, and tests what is on `main`, not a pull request. Formulae are consumed with
 `brew install l337-org/tap/<name>`.
 
 ## How a formula gets here
@@ -71,8 +74,8 @@ brew audit --strict --online ./Formula/<name>.rb
 ```
 
 `brew test` runs the formula's own `test do` block (e.g. `docker-mcp-server`'s `import docker_mcp`
-smoke check) — confirm it passes on the platform(s) the change targets before pushing, since there
-is no CI here to catch a regression.
+smoke check) — confirm it passes on the platform(s) the change targets before pushing, since nothing
+here tests a pull request: `channel-install.yaml` sees a formula only once it is on `main`.
 
 ## Ownership
 

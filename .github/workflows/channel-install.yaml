@@ -1,0 +1,86 @@
+name: 'Channel install check'
+
+# Installs everything this tap offers the way a user would, on each Mac architecture, and runs each
+# formula's own test.
+#
+# Started by hand only while the channel is paused: the README says why installs fail, and a
+# schedule would report that known failure every day.  Re-enabling the channel includes adding:
+#   schedule:
+#     - cron: '37 6 * * *'
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: channel-install
+  cancel-in-progress: false
+
+jobs:
+  install:
+    name: Install on ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # A formula can ship a different download for each architecture, so one cannot vouch for
+        # the other.
+        include:
+          - name: Apple silicon
+            runner: macos-latest
+          - name: Intel
+            runner: macos-26-intel
+    steps:
+      # No checkout: this tests the published tap, not a copy of this repository.
+      - name: Add the tap
+        run: brew tap l337-org/tap
+
+      - name: Everything the tap offers installs and passes its test
+        run: |
+          set -euo pipefail
+          info="$(brew tap-info --json l337-org/tap)"
+          formulae="$(jq -r '.[0].formula_names[]' <<<"$info")"
+          casks="$(jq -r '.[0].cask_tokens[]' <<<"$info")"
+          if [ -z "$formulae$casks" ]; then
+            echo "::error::l337-org/tap offers nothing to install" >&2
+            exit 1
+          fi
+
+          # Every package is tried, so one failure does not hide another.  The names are fully
+          # qualified, which is what makes Homebrew trust a package from a tap that is not its own.
+          # brew exits non-zero if it cannot fix a package's linkage, even though it leaves the
+          # package installed, so that counts as a failure here.
+          failed=0
+          for formula in $formulae; do
+            echo "== $formula"
+            if ! brew install --formula "$formula"; then
+              echo "::error::brew install failed for formula $formula" >&2
+              failed=1
+            elif ! brew test "$formula"; then
+              echo "::error::brew test failed for formula $formula" >&2
+              failed=1
+            fi
+          done
+          for cask in $casks; do
+            echo "== $cask"
+            if ! brew install --cask "$cask"; then
+              echo "::error::brew install failed for cask $cask" >&2
+              failed=1
+            fi
+          done
+          exit "$failed"
+
+  report-cancelled-as-failure:
+    # A job that outlasts its timeout ends as cancelled, which raises no failure notification.
+    name: Report a cancelled run as a failure
+    needs: [install]
+    if: always() && contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail the run
+        run: |
+          echo "::error::A job was cancelled, which is how one that outlasts its timeout ends" >&2
+          exit 1
