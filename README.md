@@ -37,6 +37,11 @@ is generated from. The steps are recorded in that repo's
 [`architecture/distribution.md`](https://github.com/L337-org/docker-mcp/blob/main/architecture/distribution.md)
 under "Homebrew tap".
 
+In this repo, run the
+[channel install check](https://github.com/L337-org/homebrew-tap/actions/workflows/channel-install.yaml)
+once the formula has been regenerated.  When it passes, give it the daily schedule described at the
+top of its file.
+
 Once the linkage issue is resolved and a release regenerates the formula, the install form is:
 
 ```bash
