@@ -93,8 +93,8 @@ part of item 5 is checked by its tests.
   test.
 - [`report-failures.yaml`](.github/workflows/report-failures.yaml) posts a failed run of the
   publish workflow, the install check or any other workflow here to the organisation's Slack
-  channel.  A run whose only unfinished jobs got no hosted runner is started again, up to twice,
-  before it is posted.
+  channel.  A run whose only unfinished jobs got no hosted runner is started again, as many
+  times as its `attempts` allows, before it is posted.
 
 ## Adding a project
 
