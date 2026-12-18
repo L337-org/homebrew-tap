@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import textwrap
@@ -254,6 +255,38 @@ class Formula(Case):
         self.assertEqual(self.formula("tool-testing"), expected)
         self.assertIn("class Tool < Formula", self.formula("tool"))
         self.assertIn('conflicts_with "tool-testing"', self.formula("tool"))
+
+    def test_formula_is_readable_by_all(self):
+        """A formula others cannot read is refused by brew style, so it is written readable by all."""
+        self.release("v1.0.0")
+        self.assert_ok()
+        for name in ("tool", "tool-testing"):
+            self.assertEqual(stat.S_IMODE(os.stat(self.path("Formula", f"{name}.rb")).st_mode), 0o644)
+
+    def test_a_formula_alone_names_no_conflict(self):
+        """With only pre-releases there is no default formula, so -testing names no conflict.
+
+        Homebrew warns everyone who installs a formula naming a conflict it cannot find.
+        """
+        self.release("v0.1.2", prerelease=True)
+        self.assert_ok()
+        text = self.formula("tool-testing")
+        self.assertNotIn("conflicts_with", text)
+        self.assertIn("  depends_on :macos\n\n  def install\n", text)
+
+    def test_the_conflict_is_named_once_the_other_formula_appears(self):
+        """An older full release appearing rewrites -testing with the conflict, at the same version."""
+        self.release("v1.1.0-rc1", prerelease=True)
+        self.assert_ok()
+        self.assertNotIn("conflicts_with", self.formula("tool-testing"))
+        sha = self.release("v1.0.0")
+        self.releases.append(self.releases.pop(0))  # older than the pre-release, listed after it
+        self.assert_ok()
+        self.assertEqual(sorted(self.changed()), ["tool", "tool-testing"])
+        self.assertIn('version "1.1.0-rc1"', self.formula("tool-testing"))
+        self.assertIn('conflicts_with "tool", because:', self.formula("tool-testing"))
+        self.assertIn(f'sha256 "{sha}"', self.formula("tool"))
+        self.assertIn('conflicts_with "tool-testing", because:', self.formula("tool"))
 
     @unittest.skipUnless(shutil.which("ruby"), "ruby is not installed")
     def test_formula_is_valid_ruby(self):

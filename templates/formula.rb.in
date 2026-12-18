@@ -9,9 +9,7 @@ class ${class_name} < Formula
   license "${license}"
 
   depends_on :macos
-
-  conflicts_with "${other}", because: "both install the same commands"
-
+${conflicts}
   def install
 ${install}
   end

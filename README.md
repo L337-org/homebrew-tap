@@ -21,7 +21,8 @@ brew install l337-org/tap/<name>-testing
   its own only when it is installed by that form.  After `brew tap l337-org/tap`, the short form
   also needs `brew trust --formula l337-org/tap/<name>`.
 - **The two formulae conflict**, since they install the same commands.  To move from one to the
-  other, `brew uninstall` the one installed first.
+  other, `brew uninstall` the one installed first.  Each names the other as a conflict only while
+  both are published, since Homebrew warns about a conflict with a formula it cannot find.
 - `brew upgrade` takes each formula to whatever release it follows now.
 
 The projects, and the files their formulae install, are listed in [projects.yaml](projects.yaml).
