@@ -1,0 +1,10 @@
+# Lint and format for this repository's Python, the same rules as the apt repository's.
+line-length = 120
+target-version = "py312"
+
+[lint]
+# E/F pycodestyle and pyflakes, B flake8-bugbear, S flake8-bandit, UP pyupgrade, D pydocstyle.
+select = ["E", "F", "B", "S", "UP", "D"]
+
+[lint.pydocstyle]
+convention = "google"

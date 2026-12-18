@@ -1,0 +1,9 @@
+# Development tooling, pinned here rather than named in a CI step so a developer runs the same
+# versions CI does and a bump is a reviewed change to this file.
+#
+# There is no runtime requirements file: the scripts import only the standard library plus
+# PyYAML, which CI installs as the distribution's python3-yaml.  The tests need PyYAML too, so a
+# developer installs it alongside these.
+ruff==0.15.4
+mypy==1.19.0
+types-PyYAML==6.0.12.20250915

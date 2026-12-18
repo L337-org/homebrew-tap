@@ -1,0 +1,24 @@
+# Projects whose GitHub releases this tap's formulae follow.  Each entry makes two formulae:
+# <formula> follows the newest full release, and <formula>-testing the newest release of either
+# kind.  A formula appears once a release it could follow serves a file matching asset.
+#
+#   repo         owner/name of the project.
+#   formula      the default formula's name: lower-case letters, digits and hyphens.
+#   asset        a pattern matching exactly one file of a release: a macOS archive holding one
+#                top-level directory, with the files named in bin inside it.  * matches anything.
+#   description  one line for `brew info`, without the formula's name or a full stop.
+#   license      the SPDX licence expression of what the archive installs.
+#   bin          the files in the archive to install as commands.
+#   test         a command from bin, then its arguments: `brew test` runs it, and passes when
+#                it exits 0.
+#   homepage     optional; the project's GitHub page by default.
+#
+# Adding a project is documented in README.md.
+projects:
+  - repo: L337-org/quaffed
+    formula: quaffed
+    asset: quaffed-*-macos-universal.tar.gz
+    description: Structural, asserted, atomic file editor
+    license: GPL-3.0-or-later
+    bin: [quaff]
+    test: [quaff, --version]

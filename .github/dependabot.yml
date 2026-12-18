@@ -1,5 +1,6 @@
-# The workflow here references a shared workflow, so the github-actions ecosystem is watched and
-# its references are proposed for update rather than left to age.  One grouped pull request a week.
+# The workflows here pin actions by commit SHA and call shared workflows, so the github-actions
+# ecosystem is watched and its references are proposed for update rather than left to age.  One
+# grouped pull request a week.
 version: 2
 updates:
   - package-ecosystem: "github-actions"

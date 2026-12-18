@@ -1,0 +1,22 @@
+# Written by scripts/publish.py from projects.yaml and templates/formula.rb.in.  An edit here is
+# replaced by the next publish run, so change one of those instead.
+class ${class_name} < Formula
+  desc "${description}"
+  homepage "${homepage}"
+  url "${url}"
+  version "${version}"
+  sha256 "${sha256}"
+  license "${license}"
+
+  depends_on :macos
+
+  conflicts_with "${other}", because: "both install the same commands"
+
+  def install
+${install}
+  end
+
+  test do
+    system ${test}
+  end
+end
