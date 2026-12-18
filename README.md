@@ -52,7 +52,8 @@ reasoning.
 
 ### Credentials
 
-What must hold, and how to check each.  Nothing in this repository can set these up or test them.
+What must hold, and how to check each.  Nothing in this repository can set these up, and only
+part of item 5 is checked by its tests.
 
 1. **Push to Tap** must be a GitHub App with the single repository permission *Contents: read and
    write*, installed only on this repository, since its key can write here.  Check in the App's
