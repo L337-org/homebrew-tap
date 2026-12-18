@@ -95,5 +95,12 @@ dispatched may declare inputs, which `scripts/check-dispatch-inputs.py` checks. 
 takes actions only by commit SHA and nothing from `L337-org/github-workflows`, whose major-version
 tag moves without a pull request here; `scripts/check-publish-pins.sh` checks that.
 
-A publish run that outlasts its timeout ends as cancelled, which raises no notification, so a
-second job turns it into a failure for `report-failures.yaml` to post.
+A publish or install-check run that outlasts its timeout ends as cancelled, and
+`report-failures.yaml` posts a cancelled run as it does a failed one.  Neither workflow turns a
+cancellation into a failure, because a job cancelled for want of a hosted runner is re-run
+before anything is posted, and a failure beside it would stop that.
+
+**Accepted limitation:** the shared reporter does not post a cancelled run when a newer run of
+the same workflow already exists, since it cannot tell a timeout from a run that was replaced.
+Neither workflow here replaces a run in progress, so that newer run is one queued behind it,
+and only its own outcome is posted.
