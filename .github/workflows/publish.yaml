@@ -24,7 +24,7 @@ jobs:
     name: Publish formulae
     runs-on: ubuntu-latest
     # A listing per project, and a download of each changed formula's file.  A job killed by this
-    # ends as cancelled, which the job below turns into a failure.
+    # ends as cancelled, which report-failures.yaml posts.
     timeout-minutes: 15
     # Push to Tap's key is a secret of this environment, which only main may use.  A dispatch names
     # its ref, and the publish-artefact App can dispatch this workflow at any branch or tag here;
