@@ -158,11 +158,12 @@ jobs:
           diff -ru Formula "$RUNNER_TEMP/Formula" || true
 
       # Both formulae of every project are also written for a made-up release, so the template is
-      # checked even for a project with no release yet.
+      # checked even for a project with no release yet.  Into a directory named Formula, because
+      # brew style applies its formula rules only to a file in one.
       - name: Write each project's formulae for a sample release
         run: |
-          mkdir "$RUNNER_TEMP/sample"
-          python3 - "$RUNNER_TEMP/sample" <<'EOF'
+          mkdir -p "$RUNNER_TEMP/sample/Formula"
+          python3 - "$RUNNER_TEMP/sample/Formula" <<'EOF'
           import importlib.util, sys
           spec = importlib.util.spec_from_file_location("publish", "scripts/publish.py")
           publish = importlib.util.module_from_spec(spec)
@@ -182,6 +183,6 @@ jobs:
       - name: Homebrew's style check passes every formula
         run: |
           shopt -s nullglob
-          formulae=("$RUNNER_TEMP"/Formula/*.rb "$RUNNER_TEMP"/sample/*.rb)
+          formulae=("$RUNNER_TEMP"/Formula/*.rb "$RUNNER_TEMP"/sample/Formula/*.rb)
           echo "Checking: ${formulae[*]}"
           /home/linuxbrew/.linuxbrew/bin/brew style "${formulae[@]}"
