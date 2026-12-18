@@ -1,13 +1,11 @@
 name: 'Channel install check'
 
 # Installs everything this tap offers the way a user would, on each Mac architecture, and runs each
-# formula's own test.
-#
-# Started by hand only while the channel is paused: the README says why installs fail, and a
-# schedule would report that known failure every day.  Re-enabling the channel includes adding:
-#   schedule:
-#     - cron: '37 6 * * *'
+# formula's own test.  Daily, so a formula that stops installing is reported even when nothing
+# here changed; and by hand.
 on:
+  schedule:
+    - cron: '37 6 * * *'
   workflow_dispatch:
 
 permissions:
@@ -62,6 +60,9 @@ jobs:
               echo "::error::brew test failed for formula $formula" >&2
               failed=1
             fi
+            # A formula and its -testing twin conflict, and Homebrew refuses to install one while
+            # the other is linked, so each is removed before the next is tried.
+            brew uninstall --formula "$formula" || true
           done
           for cask in $casks; do
             echo "== $cask"

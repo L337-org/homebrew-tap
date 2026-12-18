@@ -1,0 +1,188 @@
+name: 'Check inbound changes'
+
+# What a pull request must pass.  The publish dry run calls the same scripts the publish workflow
+# does, against the real releases, but is never given Push to Tap's key, so it cannot write.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: premerge-${{ github.ref }}
+  cancel-in-progress: true
+
+# Every job here is attached to a pull request or a push, where a non-green result is in front of
+# a person, so a job its timeout kills needs no guard turning the cancellation into a failure;
+# and a superseded run is cancelled routinely, so such a guard would cry wolf.
+
+jobs:
+  ruff-run:
+    name: Run ruff
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out source repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python environment
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      # From requirements-dev.txt rather than named here, so a developer runs the same versions.
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Run ruff lint
+        run: ruff check .
+
+      - name: Run ruff format check
+        run: ruff format --check .
+
+  mypy-run:
+    name: Run mypy
+    runs-on: ubuntu-latest
+    # Roomier than the run needs: mypy builds a cache on a cold run.
+    timeout-minutes: 10
+    steps:
+      - name: Check out source repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python environment
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Run mypy
+        run: mypy scripts tests
+
+  shellcheck-run:
+    name: Run shellcheck
+    runs-on: ubuntu-latest
+    # shellcheck is preinstalled on the runner image, so there is nothing to pin.
+    timeout-minutes: 5
+    steps:
+      - name: Check out source repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Run shellcheck
+        run: shellcheck scripts/*.sh
+
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The system Python and the distribution's PyYAML, as the publish workflow uses.  Ruby is on
+      # the runner image, and the tests check that each formula written parses.
+      - name: Install PyYAML
+        run: scripts/install-tools.sh python3-yaml
+
+      # gh is stubbed and every download is read from a scratch directory, so the tests need
+      # neither the network nor a token.
+      - name: Run the tests
+        run: |
+          command -v ruby
+          python3 -m unittest discover -s tests -v
+
+  repo-hygiene:
+    # Conventions every repository in this organisation shares, checked by the one copy in the
+    # shared workflows repository at the version named here.
+    name: Repository hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out source repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Repository conventions hold
+        uses: L337-org/github-workflows/actions/repo-hygiene@v2
+
+  action-pins:
+    # Every third-party `uses:` names a full commit SHA, and the shared workflows repository's own
+    # actions and workflows its major-version tag.  The publish workflow is held to a stricter rule,
+    # commit SHAs only and nothing from the shared workflows repository, because it holds a key
+    # that can write to main and a repointed tag could reach it.
+    name: Action pin check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out source repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Every `uses:` must name a 40-hex SHA, or the shared workflows' major-version tag
+        uses: L337-org/github-workflows/actions/action-pins@v2
+
+      - name: The publish workflow takes only commit SHAs, and nothing from the shared workflows
+        run: scripts/check-publish-pins.sh
+
+      # The publish-artefact App's token can dispatch any workflow here with any inputs it
+      # declares, so none may declare any.
+      - name: Install PyYAML
+        run: scripts/install-tools.sh python3-yaml
+
+      - name: No workflow that can be dispatched takes inputs
+        run: scripts/check-dispatch-inputs.py
+
+  publish-dry-run:
+    name: Publish dry run (no commit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install PyYAML
+        run: scripts/install-tools.sh python3-yaml
+
+      # Into a copy of Formula, so the job shows what the publish workflow would write if this
+      # change were on main.  Each formula it would change is downloaded and checked, as there.
+      - name: Bring a copy of the formulae up to date
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp -a Formula "$RUNNER_TEMP/Formula"
+          python3 scripts/publish.py --config projects.yaml --template templates/formula.rb.in \
+            --formula-dir "$RUNNER_TEMP/Formula" --changed "$RUNNER_TEMP/changed"
+          diff -ru Formula "$RUNNER_TEMP/Formula" || true
+
+      # Both formulae of every project are also written for a made-up release, so the template is
+      # checked even for a project with no release yet.  Into a directory named Formula, because
+      # brew style applies its formula rules only to a file in one.
+      - name: Write each project's formulae for a sample release
+        run: |
+          mkdir -p "$RUNNER_TEMP/sample/Formula"
+          python3 - "$RUNNER_TEMP/sample/Formula" <<'EOF'
+          import importlib.util, sys
+          spec = importlib.util.spec_from_file_location("publish", "scripts/publish.py")
+          publish = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(publish)
+          template = open("templates/formula.rb.in").read()
+          for project in publish.load_config("projects.yaml"):
+              release = {"tag_name": "v1.2.3"}
+              name = project["asset"].replace("*", "1.2.3")
+              asset = {"name": name, "browser_download_url": f"https://github.com/{project['repo']}/releases/download/v1.2.3/{name}"}
+              for formula in (project["formula"], project["formula"] + publish.TESTING_SUFFIX):
+                  with open(f"{sys.argv[1]}/{formula}.rb", "w") as out:
+                      out.write(publish.render(template, project, formula, release, asset, "0" * 64))
+          EOF
+
+      # Homebrew is on the runner image, though not on PATH.  Its style check is what `brew audit`
+      # runs first, and needs no macOS.
+      - name: Homebrew's style check passes every formula
+        run: |
+          shopt -s nullglob
+          formulae=("$RUNNER_TEMP"/Formula/*.rb "$RUNNER_TEMP"/sample/Formula/*.rb)
+          echo "Checking: ${formulae[*]}"
+          /home/linuxbrew/.linuxbrew/bin/brew style "${formulae[@]}"
