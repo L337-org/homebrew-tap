@@ -10,8 +10,6 @@ class QuaffedTesting < Formula
 
   depends_on :macos
 
-  conflicts_with "quaffed", because: "both install the same commands"
-
   def install
     bin.install "quaff"
   end
