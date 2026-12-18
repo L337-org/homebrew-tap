@@ -1,12 +1,8 @@
-"""Tests for the workflow guards: check-publish-pins.sh and check-dispatch-inputs.py.
-
-Each is shown to refuse what it should, not only to pass this repository's own workflows.
-"""
+"""Tests for scripts/check-publish-pins.sh: it refuses what it should, not only passes this repository."""
 
 import os
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 
@@ -79,62 +75,6 @@ class PublishPins(Scratch):
         """The real publish workflow passes."""
         result = subprocess.run(  # noqa: S603 - fixed argument list, no shell
             [BASH, PINS], capture_output=True, text=True, cwd=ROOT, timeout=60, check=False
-        )
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-
-
-class DispatchInputs(Scratch):
-    """No workflow that can be dispatched takes inputs."""
-
-    def passes(self, on_block, name="w"):
-        """Return whether the check passes a workflow with this on: block."""
-        path = self.write(f"{name}.yaml", f"name: x\n{on_block}\njobs:\n  a:\n    runs-on: ubuntu-latest\n")
-        result = subprocess.run(  # noqa: S603 - fixed argument list, no shell
-            [sys.executable, DISPATCH, path], capture_output=True, text=True, timeout=60, check=False
-        )
-        return result.returncode == 0
-
-    def test_accepted(self):
-        """Dispatch triggers without inputs, in each form YAML allows."""
-        for block in (
-            'on:\n  schedule:\n    - cron: "23 * * * *"\n  workflow_dispatch:\n\npermissions:\n  contents: read',
-            "on:\n  push:\n  workflow_dispatch:",
-            "on:\n  workflow_dispatch:  # by hand\n  # inputs: would go here\npermissions: {}",
-            "on:\n  workflow_dispatch: {}",
-            "on: [push, workflow_dispatch]",
-            "on: workflow_dispatch",
-        ):
-            with self.subTest(block=block):
-                self.assertTrue(self.passes(block))
-
-    def test_refused(self):
-        """Inputs in every spelling, an unparseable file, and no dispatch trigger at all."""
-        for block in (
-            "on:\n  workflow_dispatch:\n    inputs:\n      force:\n        type: boolean",
-            "on:\n  workflow_dispatch: {inputs: {force: {type: boolean}}}",
-            "on:\n  workflow_dispatch:\n    # why\n    inputs:\n      x: {}",
-            'on:\n  "workflow_dispatch":\n    inputs:\n      x: {}',
-            '"on":\n  workflow_dispatch:\n    inputs:\n      x: {}',
-            "on: {workflow_dispatch: {inputs: {x: {}}}}",
-            "on:\n  workflow_dispatch:\n    inputs: [unclosed",
-            "on:\n  push:",
-        ):
-            with self.subTest(block=block):
-                self.assertFalse(self.passes(block))
-
-    def test_one_bad_of_two(self):
-        """One bad workflow among good ones fails the whole check."""
-        good = self.write("good.yaml", "on:\n  workflow_dispatch:\njobs: {}\n")
-        bad = self.write("bad.yaml", "on:\n  workflow_dispatch:\n    inputs:\n      x: {}\njobs: {}\n")
-        result = subprocess.run(  # noqa: S603 - fixed argument list, no shell
-            [sys.executable, DISPATCH, good, bad], capture_output=True, text=True, timeout=60, check=False
-        )
-        self.assertNotEqual(result.returncode, 0)
-
-    def test_this_repository(self):
-        """The real workflows pass."""
-        result = subprocess.run(  # noqa: S603 - fixed argument list, no shell
-            [sys.executable, DISPATCH], capture_output=True, text=True, cwd=ROOT, timeout=60, check=False
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 

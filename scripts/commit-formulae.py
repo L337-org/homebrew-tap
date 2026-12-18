@@ -127,8 +127,8 @@ def main():
     except (json.JSONDecodeError, KeyError, TypeError) as exc:
         fail(f"GitHub accepted the commit but its reply does not name it ({exc!r}): {result.stdout.strip()}")
     signature = commit.get("signature") or {}
-    print(f"{title}: committed {commit.get('oid')} {commit.get('url')}")
-    print(f"signature: valid={signature.get('isValid')} state={signature.get('state')}")
+    print(f"{title}: committed {commit.get('oid')} {commit.get('url')}", file=sys.stderr)
+    print(f"signature: valid={signature.get('isValid')} state={signature.get('state')}", file=sys.stderr)
 
 
 if __name__ == "__main__":

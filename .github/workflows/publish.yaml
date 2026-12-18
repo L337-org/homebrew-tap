@@ -13,8 +13,8 @@ on:
 permissions:
   contents: read
 
-# One run at a time, never cut short: a second run queued behind the first starts from the head
-# the first left.
+# One run at a time, never cut short.  Each checks out main as it is when its job starts, not
+# the commit its trigger named, so a run queued behind another starts from the head that one left.
 concurrency:
   group: publish
   cancel-in-progress: false
@@ -23,8 +23,8 @@ jobs:
   publish:
     name: Publish formulae
     runs-on: ubuntu-latest
-    # Seconds when nothing changed, and a download of each changed formula's file otherwise.
-    # A job killed by this ends as cancelled, which the job below turns into a failure.
+    # A listing per project, and a download of each changed formula's file.  A job killed by this
+    # ends as cancelled, which the job below turns into a failure.
     timeout-minutes: 15
     # Push to Tap's key is a secret of this environment, which only main may use.  A dispatch names
     # its ref, and the publish-artefact App can dispatch this workflow at any branch or tag here;
@@ -32,10 +32,20 @@ jobs:
     # so code on another branch never gets the key.
     environment: Push
     steps:
-      - name: Check out this repository
+      # main, not the commit the trigger named, which is older for a run that waited in the queue.
+      - name: Check out main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
           persist-credentials: false
+
+      - name: Name the head checked out, and this repository
+        id: head
+        run: |
+          {
+            echo "sha=$(git rev-parse HEAD)"
+            echo "name=${GITHUB_REPOSITORY#*/}"
+          } >>"$GITHUB_OUTPUT"
 
       - name: Install PyYAML
         run: scripts/install-tools.sh python3-yaml
@@ -53,7 +63,10 @@ jobs:
           fi
 
       # Minted only when there is something to commit, for this repository alone and
-      # contents: write alone, whatever else the App is ever granted.
+      # contents: write alone, whatever else the App is ever granted.  The repository's name is
+      # taken from github.repository, which every trigger sets, rather than from the event, whose
+      # contents differ by trigger: an empty list would give a token for every repository the App
+      # is on.
       - name: Mint a token that can commit here
         id: token
         if: steps.formulae.outputs.changed == 'true'
@@ -62,7 +75,7 @@ jobs:
           client-id: ${{ secrets.PUSH_TO_TAP_APP_ID }}
           private-key: ${{ secrets.PUSH_TO_TAP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
+          repositories: ${{ steps.head.outputs.name }}
           permission-contents: write
 
       # On top of the commit the formulae were worked out from, so a main that moved meanwhile
@@ -71,9 +84,10 @@ jobs:
         if: steps.formulae.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
+          EXPECTED_HEAD: ${{ steps.head.outputs.sha }}
         run: |
           python3 scripts/commit-formulae.py --repo "$GITHUB_REPOSITORY" --branch main \
-            --expected-head "$GITHUB_SHA" --changed "$RUNNER_TEMP/changed"
+            --expected-head "$EXPECTED_HEAD" --changed "$RUNNER_TEMP/changed"
 
   # A job that outlasts its timeout ends as cancelled, which raises no failure notification, so
   # this turns it into a failure.  Nothing here cancels a run in progress, so a cancellation is

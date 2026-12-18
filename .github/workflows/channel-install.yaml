@@ -60,6 +60,9 @@ jobs:
               echo "::error::brew test failed for formula $formula" >&2
               failed=1
             fi
+            # A formula and its -testing twin conflict, and Homebrew refuses to install one while
+            # the other is linked, so each is removed before the next is tried.
+            brew uninstall --formula "$formula" || true
           done
           for cask in $casks; do
             echo "== $cask"

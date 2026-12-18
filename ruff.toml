@@ -1,4 +1,4 @@
-# Lint and format for this repository's Python, the same rules as the apt repository's.
+# Lint and format for this repository's Python.
 line-length = 120
 target-version = "py312"
 

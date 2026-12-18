@@ -1,178 +1,13 @@
-"""Tests for scripts/publish.py and scripts/commit-formulae.py, against a stubbed GitHub.
+"""Tests for scripts/publish.py, against a stubbed GitHub (tests/support.py)."""
 
-Each test runs a script as the workflow does, with a stub gh first on PATH and each download
-read from a directory through --serve-from, so nothing here needs the network or a token.
-"""
-
-import base64
-import hashlib
-import json
 import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import textwrap
 import unittest
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PUBLISH = os.path.join(ROOT, "scripts", "publish.py")
-COMMIT = os.path.join(ROOT, "scripts", "commit-formulae.py")
-TEMPLATE = os.path.join(ROOT, "templates", "formula.rb.in")
-
-# Answers `gh api --paginate --slurp repos/<owner>/<name>/releases?per_page=100` from
-# $FIXTURES/<owner>_<name>.json, which holds one page of releases, or FAIL to stand in for an API
-# error.  Answers `gh api graphql --input -` by keeping the request in $FIXTURES/graphql-request.json
-# and printing $FIXTURES/graphql-reply.json, exiting with the status in graphql-status if present.
-STUB = textwrap.dedent(
-    """\
-    #!/usr/bin/env python3
-    import os, sys
-    fixtures = os.environ["FIXTURES"]
-    args = sys.argv[1:]
-    if args[:2] == ["api", "graphql"]:
-        if args != ["api", "graphql", "--input", "-"]:
-            sys.exit(f"stub gh: unexpected arguments: {args}")
-        with open(os.path.join(fixtures, "graphql-request.json"), "w") as out:
-            out.write(sys.stdin.read())
-        status = 0
-        if os.path.exists(os.path.join(fixtures, "graphql-status")):
-            status = int(open(os.path.join(fixtures, "graphql-status")).read())
-        reply = open(os.path.join(fixtures, "graphql-reply.json")).read()
-        (sys.stderr if status else sys.stdout).write(reply)
-        sys.exit(status)
-    if len(args) != 4 or args[:3] != ["api", "--paginate", "--slurp"] or not args[3].endswith("/releases?per_page=100"):
-        sys.exit(f"stub gh: unexpected arguments: {args}")
-    repo = args[3].removeprefix("repos/").removesuffix("/releases?per_page=100")
-    path = os.path.join(fixtures, repo.replace("/", "_") + ".json")
-    text = open(path).read()
-    if text.strip() == "FAIL":
-        sys.stderr.write("HTTP 503: upstream is having a bad day\\n")
-        sys.exit(1)
-    sys.stdout.write("[" + text + "]")
-    """
-)
-
-CONFIG = textwrap.dedent(
-    """\
-    projects:
-      - repo: org/tool
-        formula: tool
-        asset: tool-*-macos-universal.tar.gz
-        description: Does a thing well
-        license: MIT
-        bin: [tool]
-        test: [tool, --version]
-    """
-)
-
-
-class Case(unittest.TestCase):
-    """A scratch tap, a fixtures directory and a served-files directory, per test."""
-
-    def setUp(self):
-        """Lay out the scratch directories and the stub."""
-        scratch = tempfile.TemporaryDirectory()
-        self.addCleanup(scratch.cleanup)
-        self.dir = scratch.name
-        for name in ("bin", "fixtures", "served", "Formula"):
-            os.mkdir(os.path.join(self.dir, name))
-        stub = os.path.join(self.dir, "bin", "gh")
-        with open(stub, "w") as out:
-            out.write(STUB)
-        os.chmod(stub, 0o700)
-        self.config(CONFIG)
-        self.releases = []
-
-    def path(self, *parts):
-        """Return a path inside the scratch directory."""
-        return os.path.join(self.dir, *parts)
-
-    def config(self, text):
-        """Write projects.yaml."""
-        with open(self.path("projects.yaml"), "w") as out:
-            out.write(text)
-
-    def release(self, tag, prerelease=False, draft=False, assets=None, payload=None, digest=None):
-        """Add a release, newest last, serving one archive unless assets is given.
-
-        Returns:
-            str: The sha256 of the archive served, as hex.
-        """
-        payload = payload if payload is not None else f"archive of {tag}".encode()
-        name = f"tool-{tag.lstrip('v')}-macos-universal.tar.gz"
-        url_path = f"org/tool/releases/download/{tag}/{name}"
-        os.makedirs(os.path.dirname(self.path("served", url_path)), exist_ok=True)
-        with open(self.path("served", url_path), "wb") as out:
-            out.write(payload)
-        sha = hashlib.sha256(payload).hexdigest()
-        if assets is None:
-            assets = [
-                {
-                    "name": name,
-                    "state": "uploaded",
-                    "browser_download_url": f"https://github.com/{url_path}",
-                    "digest": digest if digest is not None else f"sha256:{sha}",
-                }
-            ]
-        self.releases.insert(0, {"tag_name": tag, "prerelease": prerelease, "draft": draft, "assets": assets})
-        return sha
-
-    def run_publish(self):
-        """Run publish.py over the scratch tap; return (exit status, output)."""
-        with open(self.path("fixtures", "org_tool.json"), "w") as out:
-            out.write(json.dumps(self.releases))
-        env = dict(os.environ, FIXTURES=self.path("fixtures"), PATH=self.path("bin") + os.pathsep + os.environ["PATH"])
-        result = subprocess.run(  # noqa: S603 - the script under test, no shell
-            [
-                sys.executable,
-                PUBLISH,
-                "--config",
-                self.path("projects.yaml"),
-                "--template",
-                TEMPLATE,
-                "--formula-dir",
-                self.path("Formula"),
-                "--changed",
-                self.path("changed"),
-                "--serve-from",
-                self.path("served"),
-            ],
-            capture_output=True,
-            text=True,
-            env=env,
-            timeout=60,
-            check=False,
-        )
-        return result.returncode, result.stdout + result.stderr
-
-    def formula(self, name):
-        """Return a written formula's text, or an empty string if there is none."""
-        path = self.path("Formula", f"{name}.rb")
-        if not os.path.exists(path):
-            return ""
-        with open(path) as handle:
-            return handle.read()
-
-    def changed(self):
-        """Return the formula names the run listed as changed."""
-        with open(self.path("changed")) as handle:
-            return [os.path.basename(line.strip()).removesuffix(".rb") for line in handle if line.strip()]
-
-    def assert_ok(self):
-        """Run publish.py and assert it succeeded; return its output."""
-        status, output = self.run_publish()
-        self.assertEqual(status, 0, output)
-        return output
-
-    def assert_fails(self, *fragments):
-        """Run publish.py and assert it failed saying each fragment; return its output."""
-        status, output = self.run_publish()
-        self.assertNotEqual(status, 0, output)
-        self.assertNotIn("Traceback", output)
-        for fragment in fragments:
-            self.assertIn(fragment, output)
-        return output
+from support import CONFIG, PUBLISH, TEMPLATE, Case
 
 
 class Selection(Case):
@@ -219,6 +54,14 @@ class Selection(Case):
         self.assert_ok()
         self.assertIn('version "1.0.0"', self.formula("tool"))
         self.assertIn('version "1.0.0"', self.formula("tool-testing"))
+
+    def test_a_file_still_uploading_is_passed_over(self):
+        """A release whose archive is not yet uploaded leaves the formula on the release before."""
+        self.release("v1.0.0")
+        self.release("v1.1.0")
+        self.releases[0]["assets"][0]["state"] = "starter"
+        self.assert_ok()
+        self.assertIn('version "1.0.0"', self.formula("tool"))
 
     def test_no_release_yet_writes_nothing_and_succeeds(self):
         """A project added before its first archive is a wait, not a failure."""
@@ -426,89 +269,6 @@ class Formula(Case):
                 check=False,
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-
-
-class Commit(Case):
-    """commit-formulae.py sends one commit, on top of the head the formulae came from."""
-
-    def run_commit(self, reply, status=0):
-        """Run commit-formulae.py from the scratch tap; return (exit status, output, request)."""
-        with open(self.path("fixtures", "graphql-reply.json"), "w") as out:
-            out.write(reply)
-        if status:
-            with open(self.path("fixtures", "graphql-status"), "w") as out:
-                out.write(str(status))
-        env = dict(os.environ, FIXTURES=self.path("fixtures"), PATH=self.path("bin") + os.pathsep + os.environ["PATH"])
-        result = subprocess.run(  # noqa: S603 - the script under test, no shell
-            [
-                sys.executable,
-                COMMIT,
-                "--repo",
-                "org/tap",
-                "--branch",
-                "main",
-                "--expected-head",
-                "a" * 40,
-                "--changed",
-                self.path("changed"),
-            ],
-            capture_output=True,
-            text=True,
-            env=env,
-            cwd=self.dir,
-            timeout=60,
-            check=False,
-        )
-        request_path = self.path("fixtures", "graphql-request.json")
-        request = json.load(open(request_path)) if os.path.exists(request_path) else None
-        return result.returncode, result.stdout + result.stderr, request
-
-    def written(self):
-        """Publish one release, and make the changed list relative to the scratch tap."""
-        self.release("v1.0.0")
-        self.assert_ok()
-        with open(self.path("changed"), "w") as out:
-            out.write("Formula/tool.rb\nFormula/tool-testing.rb\n")
-
-    def test_one_commit_with_every_formula(self):
-        """Both formulae go in one commit, which names the head it was worked out from."""
-        self.written()
-        reply = json.dumps(
-            {
-                "data": {
-                    "createCommitOnBranch": {
-                        "commit": {"oid": "b" * 40, "url": "u", "signature": {"isValid": True, "state": "VALID"}}
-                    }
-                }
-            }
-        )
-        status, output, request = self.run_commit(reply)
-        self.assertEqual(status, 0, output)
-        commit = request["variables"]["input"]
-        self.assertEqual(commit["expectedHeadOid"], "a" * 40)
-        self.assertEqual(commit["branch"], {"repositoryNameWithOwner": "org/tap", "branchName": "main"})
-        self.assertEqual(commit["message"]["headline"], "Publish tool 1.0.0, tool-testing 1.0.0")
-        additions = {a["path"]: base64.b64decode(a["contents"]).decode() for a in commit["fileChanges"]["additions"]}
-        self.assertEqual(additions["Formula/tool.rb"], self.formula("tool"))
-        self.assertEqual(sorted(additions), ["Formula/tool-testing.rb", "Formula/tool.rb"])
-        self.assertIn("signature: valid=True state=VALID", output)
-
-    def test_a_refused_commit_quotes_github(self):
-        """A branch that moved, or a rule broken, fails naming the files and quoting GitHub."""
-        self.written()
-        status, output, _ = self.run_commit("Expected branch to point to aaaa but it did not", status=1)
-        self.assertNotEqual(status, 0)
-        self.assertIn("committing Formula/tool.rb, Formula/tool-testing.rb to main of org/tap", output)
-        self.assertIn("Expected branch to point to", output)
-
-    def test_nothing_to_commit_is_refused(self):
-        """An empty list is a mistake in the workflow, not a commit with no change."""
-        with open(self.path("changed"), "w") as out:
-            out.write("")
-        status, output, request = self.run_commit("{}")
-        self.assertNotEqual(status, 0)
-        self.assertIn("names no formula", output)
-        self.assertIsNone(request)
 
 
 if __name__ == "__main__":

@@ -52,8 +52,8 @@ KEYS = {
 
 TESTING_SUFFIX = "-testing"
 
-# The largest file a formula may name.  Release archives here are a few megabytes; the cap only
-# has to stop a runaway download from filling the runner's disk.
+# The largest file a formula may name.  Far above any archive a formula should install; the cap
+# only has to stop a runaway download from filling the runner's disk.
 MAX_ASSET_BYTES = 512 * 1024 * 1024
 
 # Text that goes inside a Ruby string literal in the formula: printable ASCII without the
@@ -383,7 +383,7 @@ def publish(projects, template, formula_dir, serve_from=None):
     for project in projects:
         releases = releases_for(project["repo"])
         chosen = select(project, releases)
-        print(f"{project['repo']}: {len(releases)} release(s) listed")
+        print(f"{project['repo']}: {len(releases)} release(s) listed", file=sys.stderr)
         for formula in (project["formula"], project["formula"] + TESTING_SUFFIX):
             path = os.path.join(formula_dir, f"{formula}.rb")
             existing = None
@@ -398,13 +398,13 @@ def publish(projects, template, formula_dir, serve_from=None):
                         f"{project['asset']!r}, so there is nothing for it to follow; it was left as it is.  "
                         f"If the releases were withdrawn, delete the formula by pull request"
                     )
-                print(f"  {formula}: no release to follow yet, so there is no formula")
+                print(f"  {formula}: no release to follow yet, so there is no formula", file=sys.stderr)
                 continue
             release, asset = chosen[formula]
             expected = recorded_digest(project, release, asset)
             text = render(template, project, formula, release, asset, expected)
             if text == existing:
-                print(f"  {formula}: {release['tag_name']}, unchanged")
+                print(f"  {formula}: {release['tag_name']}, unchanged", file=sys.stderr)
                 continue
             served = download_sha256(asset["browser_download_url"], serve_from)
             if served != expected:
@@ -417,7 +417,8 @@ def publish(projects, template, formula_dir, serve_from=None):
             found = VERSION_LINE.search(existing) if existing else None
             before = found.group(1) if found else None
             print(
-                f"  {formula}: {'written at' if before is None else f'{before} ->'} {version_of(release['tag_name'])}"
+                f"  {formula}: {'written at' if before is None else f'{before} ->'} {version_of(release['tag_name'])}",
+                file=sys.stderr,
             )
     return changed
 
@@ -452,7 +453,7 @@ def main():
     changed = publish(load_config(args.config), template, args.formula_dir, args.serve_from)
     with open(args.changed, "w", encoding="utf-8") as out:
         out.writelines(f"{path}\n" for path in changed)
-    print(f"{len(changed)} formula(e) changed")
+    print(f"{len(changed)} formula(e) changed", file=sys.stderr)
 
 
 if __name__ == "__main__":

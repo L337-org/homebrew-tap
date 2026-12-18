@@ -41,9 +41,6 @@ formulae follow.  README.md says what a user installs and how a project is added
 `requirements-dev.txt` pins the versions.  Docstrings are Google style, enforced by `ruff`'s
 pydocstyle rules.
 
-The repository-hygiene and action-pins checks run the shared copies from
-`L337-org/github-workflows`, at its major-version tag.
-
 <!-- BEGIN GENERATED -->
 ## Read these when they apply
 
