@@ -366,12 +366,15 @@ def download_sha256(url, serve_from=None):
 
 
 def write_atomically(path, text):
-    """Replace path with text, so a failure leaves either the old file or the new one."""
+    """Replace path with text, readable by all, so a failure leaves either the old file or the new one."""
     directory = os.path.dirname(path) or "."
     handle, partial = tempfile.mkstemp(dir=directory, prefix=".publish-", suffix=".rb")
     try:
         with os.fdopen(handle, "w", encoding="utf-8") as out:
             out.write(text)
+        # mkstemp makes the file readable by its owner alone, and the rename keeps that; brew style
+        # refuses a formula others cannot read.
+        os.chmod(partial, 0o644)  # noqa: S103 - a formula is published, so readable by all
         os.replace(partial, path)
     finally:
         if os.path.exists(partial):

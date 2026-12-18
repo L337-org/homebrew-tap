@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import textwrap
@@ -254,6 +255,13 @@ class Formula(Case):
         self.assertEqual(self.formula("tool-testing"), expected)
         self.assertIn("class Tool < Formula", self.formula("tool"))
         self.assertIn('conflicts_with "tool-testing"', self.formula("tool"))
+
+    def test_formula_is_readable_by_all(self):
+        """A formula others cannot read is refused by brew style, so it is written readable by all."""
+        self.release("v1.0.0")
+        self.assert_ok()
+        for name in ("tool", "tool-testing"):
+            self.assertEqual(stat.S_IMODE(os.stat(self.path("Formula", f"{name}.rb")).st_mode), 0o644)
 
     def test_a_formula_alone_names_no_conflict(self):
         """With only pre-releases there is no default formula, so -testing names no conflict.
