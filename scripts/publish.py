@@ -263,6 +263,12 @@ def class_name(formula):
     return "".join(part[:1].upper() + part[1:] for part in formula.split("-"))
 
 
+def other_formula(project, formula):
+    """Return the name of a project's formula other than the one given."""
+    default = project["formula"]
+    return default + TESTING_SUFFIX if formula == default else default
+
+
 def version_of(tag):
     """Return the version a release's tag names: the tag, without a v before a digit."""
     version = tag[1:] if re.match(r"v[0-9]", tag) else tag
@@ -271,8 +277,12 @@ def version_of(tag):
     return version
 
 
-def render(template, project, formula, release, asset, sha256):
+def render(template, project, formula, release, asset, sha256, other_published):
     """Return the text of one formula.
+
+    The two formulae install the same commands, so each declares that it conflicts with the other,
+    but only while the other is published: Homebrew warns every user who installs a formula naming
+    a conflict it cannot find, and tells them to remove the line.
 
     Args:
         template (str): The text of templates/formula.rb.in.
@@ -281,17 +291,18 @@ def render(template, project, formula, release, asset, sha256):
         release (dict): The release it follows.
         asset (dict): The file it installs from.
         sha256 (str): That file's checksum, as hex.
+        other_published (bool): Whether the project's other formula is published too.
 
     Returns:
         str: The formula.
     """
-    default = project["formula"]
-    other = default + TESTING_SUFFIX if formula == default else default
+    other = other_formula(project, formula)
     url = asset.get("browser_download_url", "")
     prefix = f"https://github.com/{project['repo']}/releases/download/"
     if not isinstance(url, str) or not url.startswith(prefix):
         fail(f"{asset.get('name')!r} of {project['repo']} has the download URL {url!r}, which is not under {prefix}")
     ruby_string(url, f"the download URL of {asset.get('name')!r}")
+    conflicts = f'\n  conflicts_with "{other}", because: "both install the same commands"\n' if other_published else ""
     arguments = [f'bin/"{project["test"][0]}"'] + [f'"{argument}"' for argument in project["test"][1:]]
     return string.Template(template).substitute(
         class_name=class_name(formula),
@@ -301,7 +312,7 @@ def render(template, project, formula, release, asset, sha256):
         version=version_of(str(release.get("tag_name", ""))),
         sha256=sha256,
         license=project["license"],
-        other=other,
+        conflicts=conflicts,
         install="\n".join(f'    bin.install "{name}"' for name in project["bin"]),
         test=", ".join(arguments),
     )
@@ -402,7 +413,9 @@ def publish(projects, template, formula_dir, serve_from=None):
                 continue
             release, asset = chosen[formula]
             expected = recorded_digest(project, release, asset)
-            text = render(template, project, formula, release, asset, expected)
+            # Every formula is published once this run ends: one with nothing to follow stops the run.
+            other_published = other_formula(project, formula) in chosen
+            text = render(template, project, formula, release, asset, expected, other_published)
             if text == existing:
                 print(f"  {formula}: {release['tag_name']}, unchanged", file=sys.stderr)
                 continue

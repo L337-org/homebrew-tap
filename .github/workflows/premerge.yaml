@@ -173,9 +173,10 @@ jobs:
               release = {"tag_name": "v1.2.3"}
               name = project["asset"].replace("*", "1.2.3")
               asset = {"name": name, "browser_download_url": f"https://github.com/{project['repo']}/releases/download/v1.2.3/{name}"}
-              for formula in (project["formula"], project["formula"] + publish.TESTING_SUFFIX):
+              # One with the conflict line and one without, so both shapes are checked.
+              for formula, other_published in ((project["formula"], True), (project["formula"] + publish.TESTING_SUFFIX, False)):
                   with open(f"{sys.argv[1]}/{formula}.rb", "w") as out:
-                      out.write(publish.render(template, project, formula, release, asset, "0" * 64))
+                      out.write(publish.render(template, project, formula, release, asset, "0" * 64, other_published))
           EOF
 
       # Homebrew is on the runner image, though not on PATH.  Its style check is what `brew audit`
