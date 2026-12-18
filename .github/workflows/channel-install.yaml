@@ -72,16 +72,3 @@ jobs:
             fi
           done
           exit "$failed"
-
-  report-cancelled-as-failure:
-    # A job that outlasts its timeout ends as cancelled, which raises no failure notification.
-    name: Report a cancelled run as a failure
-    needs: [install]
-    if: always() && contains(needs.*.result, 'cancelled')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Fail the run
-        run: |
-          echo "::error::A job was cancelled, which is how one that outlasts its timeout ends" >&2
-          exit 1

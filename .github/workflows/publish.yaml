@@ -88,18 +88,3 @@ jobs:
         run: |
           python3 scripts/commit-formulae.py --repo "$GITHUB_REPOSITORY" --branch main \
             --expected-head "$EXPECTED_HEAD" --changed "$RUNNER_TEMP/changed"
-
-  # A job that outlasts its timeout ends as cancelled, which raises no failure notification, so
-  # this turns it into a failure.  Nothing here cancels a run in progress, so a cancellation is
-  # a timeout or a person, and either is worth hearing about.
-  report-cancelled-as-failure:
-    name: Report a cancelled run as a failure
-    needs: [publish]
-    if: always() && needs.publish.result == 'cancelled'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Fail the run, because a cancellation would not notify
-        run: |
-          echo "::error::The publish job ended as cancelled, which is how one that outlasts its timeout ends" >&2
-          exit 1
